@@ -18,6 +18,8 @@ interface SearchDropdownProps<T> {
   totalCount?: number;
   placeholder: string;
   autoFocus?: boolean;
+  /** false = la lista non si apre al solo focus (es. autoFocus all'apertura di un modulo): si apre quando si tocca il campo o si scrive. */
+  openOnAutoFocus?: boolean;
   /** Apre il dropdown anche a campo vuoto (mostra i primi risultati/tutta la lista) */
   showWhenEmpty?: boolean;
   emptyTitle?: string;
@@ -42,6 +44,7 @@ export function SearchDropdown<T>({
   totalCount,
   placeholder,
   autoFocus,
+  openOnAutoFocus = true,
   showWhenEmpty = false,
   emptyTitle = '🔍 Nessun risultato',
   emptySubtitle = 'Prova con un termine diverso',
@@ -79,7 +82,9 @@ export function SearchDropdown<T>({
           autoFocus={autoFocus}
           value={value}
           onChange={e => { onChange(e.target.value); setOpen(true); }}
-          onFocus={() => setOpen(true)}
+          onFocus={() => { if (openOnAutoFocus) setOpen(true); }}
+          onClick={() => setOpen(true)}
+          onKeyDown={e => { if (e.key === 'ArrowDown') setOpen(true); }}
           placeholder={placeholder}
           autoComplete="off"
           autoCorrect="off"

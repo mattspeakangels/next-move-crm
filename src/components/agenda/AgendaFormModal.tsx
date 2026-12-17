@@ -69,6 +69,7 @@ export function AgendaFormModal({ v }: { v: AgendaCalendarModel }) {
                   totalCount={Object.keys(contacts).length}
                   showWhenEmpty
                   autoFocus={!editingId}
+                  openOnAutoFocus={false}
                   placeholder={`Scrivi il nome... (${Object.keys(contacts).length} contatti)`}
                   emptyTitle={Object.keys(contacts).length === 0 ? '📋 Rubrica vuota' : '🔍 Nessun risultato'}
                   emptySubtitle={Object.keys(contacts).length === 0 ? 'Aggiungi contatti dalla sezione Clienti' : 'Prova con un termine diverso'}
