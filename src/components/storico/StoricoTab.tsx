@@ -4,7 +4,9 @@ import { fmtEur, fatturatoAnno } from '../../lib/storicoFormat';
 import type { StoricoViewModel } from './useStoricoView';
 
 export function StoricoTab({ v }: { v: StoricoViewModel }) {
-  const { clientiDettagliati, filterDormienti, setFilterDormienti, expandedClientId, setExpandedClientId, page, setPage, PAGE_SIZE, annoCorr, annoPrev, dormienti, clientiSorted, topClientiChart, toggleSort, SortIcon } = v;
+  const { clientiDettagliati, filterDormienti, setFilterDormienti, expandedClientId, setExpandedClientId, page, setPage, PAGE_SIZE, annoCorr, annoPrev, dormienti, clientiSorted, topClientiChart, toggleSort, SortIcon, anniConDatiKPI } = v;
+  // Altri anni con vendite oltre ai due a confronto (gli ultimi due)
+  const anniExtra = anniConDatiKPI.filter(y => y !== annoPrev && y !== annoCorr).slice(-2);
   return (
     <div className="space-y-6">
       {/* Chart */}
@@ -42,16 +44,17 @@ export function StoricoTab({ v }: { v: StoricoViewModel }) {
                 <th className="w-8 px-2" />
                 {[
                   { label: 'Cliente', field: 'id' as const },
-                  { label: `${annoPrev} (€)`, field: 'f2023' as const },
-                  { label: `${annoCorr} (€)`, field: 'f2024' as const },
+                  { label: `${annoPrev} (€)`, field: 'prev' as const },
+                  { label: `${annoCorr} (€)`, field: 'corr' as const },
                   { label: 'Δ YoY', field: 'delta' as const },
                 ].map(({ label, field }) => (
                   <th key={field} onClick={() => toggleSort(field)} className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-normal text-muted cursor-pointer hover:text-secondary select-none">
                     <span className="flex items-center gap-1">{label}<SortIcon field={field} /></span>
                   </th>
                 ))}
-                <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-normal text-muted">2025 (€)</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-normal text-muted">2026 (€)</th>
+                {anniExtra.map(y => (
+                  <th key={y} className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-normal text-muted">{y} (€)</th>
+                ))}
                 <th className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-normal text-muted">Stato</th>
               </tr>
             </thead>
@@ -111,8 +114,9 @@ export function StoricoTab({ v }: { v: StoricoViewModel }) {
                           </span>
                         ) : '—'}
                       </td>
-                      <td className="px-4 py-3 font-mono text-secondary dark:text-muted">{(c.fatturato2025 || 0) > 0 ? fmtEur(c.fatturato2025!) : '—'}</td>
-                      <td className="px-4 py-3 font-mono text-secondary dark:text-muted">{(c.fatturato2026 || 0) > 0 ? fmtEur(c.fatturato2026!) : '—'}</td>
+                      {anniExtra.map(y => (
+                        <td key={y} className="px-4 py-3 font-mono text-secondary dark:text-muted">{fatturatoAnno(c, y) > 0 ? fmtEur(fatturatoAnno(c, y)) : '—'}</td>
+                      ))}
                       <td className="px-4 py-3">
                         {isDormiente && <span className="text-xs bg-warning-soft text-warning dark:bg-warning-soft dark:text-warning px-2 py-0.5 rounded-lg font-bold">Dormiente</span>}
                         {isNuovo && <span className="text-xs bg-accent-soft text-accent dark:bg-accent-soft/30 dark:text-accent px-2 py-0.5 rounded-lg font-bold">Nuovo {annoCorr}</span>}
@@ -122,7 +126,7 @@ export function StoricoTab({ v }: { v: StoricoViewModel }) {
                     </tr>
                     {isExpanded && (
                       <tr key={`${c.clientId}-prodotti`} className="border-b border-accent dark:border-accent/30">
-                        <td colSpan={8} className="px-0 py-0">
+                        <td colSpan={6 + anniExtra.length} className="px-0 py-0">
                           <div className="bg-accent-soft/50 dark:bg-accent-soft/10 px-6 py-3">
                             {allOrdini.length > 0 ? (
                               <table className="w-full text-xs">
@@ -141,12 +145,7 @@ export function StoricoTab({ v }: { v: StoricoViewModel }) {
                                   {allOrdini.map((o, idx) => (
                                     <tr key={`${o.itemId}-${o.date}-${idx}`} className="text-secondary dark:text-muted">
                                       <td className="py-1.5 pr-3 whitespace-nowrap">
-                                        <span className={`px-2 py-0.5 rounded text-xs font-bold ${
-                                          o.year === 2023 ? 'bg-accent-soft text-accent' :
-                                          o.year === 2024 ? 'bg-accent-soft text-accent' :
-                                          o.year === 2025 ? 'bg-accent-soft text-accent' :
-                                          'bg-accent-soft text-accent'
-                                        }`}>{o.date}</span>
+                                        <span className="px-2 py-0.5 rounded text-xs font-bold bg-accent-soft text-accent">{o.date}</span>
                                       </td>
                                       <td className="py-1.5 pr-3 text-secondary whitespace-nowrap">{o.mese || '—'}</td>
                                       <td className="py-1.5 pr-3 text-secondary whitespace-nowrap">{o.classe || '—'}</td>

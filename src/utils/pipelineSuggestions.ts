@@ -1,4 +1,5 @@
 import type { ClienteDettagliato } from '../store/storicoStore';
+import { anniConFatturato, fattAnno } from '../lib/storicoYears';
 
 export const MESI = ['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
 
@@ -69,34 +70,32 @@ export function getSeasonalBase(cliente: ClienteDettagliato, windowSize = 0): {
 }
 
 export function generaDeal(clienti: ClienteDettagliato[]): DealSuggerito[] {
-  const tuttiAnni = [2023, 2024, 2025, 2026] as const;
-  type Anno = typeof tuttiAnni[number];
-  const anniConDati = tuttiAnni.filter(y =>
-    clienti.some(c => (c[`fatturato${y}` as keyof ClienteDettagliato] as number) > 0)
-  );
+  const anniConDati = anniConFatturato(clienti);
   if (anniConDati.length === 0) return [];
 
-  let annoCorr: Anno;
-  let annoPrev: Anno;
-  if (anniConDati.includes(2026) && anniConDati.includes(2025)) {
-    annoCorr = 2025; annoPrev = anniConDati.includes(2024) ? 2024 : 2025;
+  // Se l'ultimo anno è quello in corso (parziale) si confrontano i due anni completi prima
+  const ultimo = anniConDati[anniConDati.length - 1];
+  const annoParziale: number | null = ultimo >= new Date().getFullYear() ? ultimo : null;
+  let annoCorr: number;
+  let annoPrev: number;
+  if (annoParziale !== null && anniConDati.includes(annoParziale - 1)) {
+    annoCorr = annoParziale - 1; annoPrev = anniConDati.includes(annoParziale - 2) ? annoParziale - 2 : annoCorr;
   } else {
-    annoCorr = anniConDati[anniConDati.length - 1];
+    annoCorr = ultimo;
     annoPrev = anniConDati.length >= 2 ? anniConDati[anniConDati.length - 2] : annoCorr;
   }
 
-  const fKey = (y: number) => `fatturato${y}` as keyof ClienteDettagliato;
-  const totCorr = clienti.reduce((s, c) => s + (c[fKey(annoCorr)] as number), 0);
-  const totPrev = clienti.reduce((s, c) => s + (c[fKey(annoPrev)] as number), 0);
+  const totCorr = clienti.reduce((s, c) => s + fattAnno(c, annoCorr), 0);
+  const totPrev = clienti.reduce((s, c) => s + fattAnno(c, annoPrev), 0);
   const crescitaMedia = totPrev > 0 ? ((totCorr - totPrev) / totPrev) : 0;
 
   const deals: DealSuggerito[] = [];
 
   for (const cliente of clienti) {
-    const fCorr = cliente[fKey(annoCorr)] as number;
-    const fPrev = cliente[fKey(annoPrev)] as number;
-    const f2026 = cliente.fatturato2026;
-    if (fCorr === 0 && fPrev === 0 && f2026 === 0) continue;
+    const fCorr = fattAnno(cliente, annoCorr);
+    const fPrev = fattAnno(cliente, annoPrev);
+    const fParziale = annoParziale !== null ? fattAnno(cliente, annoParziale) : 0;
+    if (fCorr === 0 && fPrev === 0 && fParziale === 0) continue;
 
     const delta = fPrev > 0 ? ((fCorr - fPrev) / fPrev) : 0;
     const mediaAnnua = (fPrev + fCorr) / (fPrev > 0 && fCorr > 0 ? 2 : 1);
@@ -133,9 +132,9 @@ export function generaDeal(clienti: ClienteDettagliato[]): DealSuggerito[] {
     } else if (fPrev === 0 && fCorr > 0) {
       trend = 'crescita'; valoreStimato = Math.round(baseOpportunita * 1.2); priorita = 'alta';
       motivazione = `Nuovo cliente ${annoCorr} — alto potenziale di fidelizzazione`;
-    } else if (f2026 > 0) {
-      trend = 'crescita'; valoreStimato = Math.round(f2026 * 2); priorita = 'alta';
-      motivazione = `Nuovo cliente 2026 — ${fmt(f2026)}€ YTD, alto potenziale`;
+    } else if (fParziale > 0) {
+      trend = 'crescita'; valoreStimato = Math.round(fParziale * 2); priorita = 'alta';
+      motivazione = `Nuovo cliente ${annoParziale} — ${fmt(fParziale)}€ YTD, alto potenziale`;
     }
 
     if (!motivazione) continue;

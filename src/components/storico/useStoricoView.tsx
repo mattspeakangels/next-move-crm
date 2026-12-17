@@ -1,5 +1,5 @@
 import { fatturatoAnno } from '../../lib/storicoFormat';
-import { showNotice } from '../ui/Feedback';
+import { showNotice, confirmAction } from '../ui/Feedback';
 import { useState, useRef, useCallback, useEffect } from 'react';
 import * as XLSX from '../../lib/spreadsheet';
 import { useStoricoStore } from '../../store/storicoStore';
@@ -11,14 +11,15 @@ import { matchSearch } from '../../utils/search';
 import { ChevronDown, ChevronUp, Minus } from 'lucide-react';
 import type { DealSuggerito } from '../../utils/pipelineSuggestions';
 import { generaDeal } from '../../utils/pipelineSuggestions';
-import { detectColumns, parseCSVData, convertToClienteRecord } from '../../lib/storicoParse';
+import { detectColumns, parseCSVData } from '../../lib/storicoParse';
+import { annoValido, anniConFatturato, fattAnno, quantitaAnno, stessoPeriodoAnnoPrima, toClienteRecord, unisciStorico } from '../../lib/storicoYears';
 import { isPivotFormat, parsePivotData } from '../../lib/storicoPivot';
 import { analyzeClientSignals } from '../../lib/storicoSignals';
 
 // Stato e calcoli della vista Storico (dati, filtri, ordinamento, finestra Pipeline).
 export function useStoricoView() {
   // ── Stato persistente (Zustand store con persist su localStorage) ──
-  const { clienti, clientiDettagliati, fileName, anni, budget, setClienti, setClientiDettagliati, setFileName, setAnni, setBudget, reset } = useStoricoStore();
+  const { clienti, clientiDettagliati, fileName, anni, budget, budgetPerAnno, annoAttivo, anniChiusi, setClienti, setClientiDettagliati, setFileName, setAnni, setBudget, setAnnoAttivo, applicaImpostazioniAnni, resetDati, reset } = useStoricoStore();
   const { contacts, addDeal } = useStore();
   const { showToast } = useToast();
   const { user } = useAuth();
@@ -29,7 +30,8 @@ export function useStoricoView() {
   const [budgetMode, setBudgetMode] = useState<'annuale' | 'mensile'>('annuale');
   const [activeTab, setActiveTab] = useState<'storico' | 'riepilogo' | 'budget' | 'pipeline'>('storico');
   const [riepilogoSearch, setRiepilogoSearch] = useState('');
-  const [sortField, setSortField] = useState<'id' | 'f2023' | 'f2024' | 'delta'>('f2024');
+  // 'prev' = anno precedente, 'corr' = anno di confronto corrente
+  const [sortField, setSortField] = useState<'id' | 'prev' | 'corr' | 'delta'>('corr');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [filterDormienti, setFilterDormienti] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -45,23 +47,25 @@ export function useStoricoView() {
     loadStoricoFromFirestore()
       .then(data => {
         if (data) {
-          setClienti(data.clienti);
-          setClientiDettagliati(data.clientiDettagliati);
-          setFileName(data.fileName);
-          setAnni(data.anni);
-          setBudget(data.budget);
+          setClienti(data.clienti ?? []);
+          setClientiDettagliati(data.clientiDettagliati ?? []);
+          setFileName(data.fileName ?? '');
+          setAnni(data.anni ?? []);
+          applicaImpostazioniAnni(data);
         }
       })
       .catch(() => { /* fallback silenzioso: mostra upload prompt */ })
       .finally(() => setFirestoreLoading(false));
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Svuota solo i clienti del file: budget di ogni anno e anni chiusi restano
   const handleReset = useCallback(async () => {
-    reset();
+    if (!(await confirmAction('Svuotare lo storico vendite caricato? Budget e anni chiusi restano. Per aggiornare i dati non serve: usa "Carica nuovo file".'))) return;
+    resetDati();
     if (user) {
       deleteStoricoFromFirestore().catch(() => {});
     }
-  }, [user, reset]);
+  }, [user, resetDati]);
 
   // ── Analisi ordini dal passato ──
   const clientiSignals = clientiDettagliati.map(c => analyzeClientSignals(c, new Date())).filter(s => s.score > 0).sort((a, b) => b.score - a.score);
@@ -124,9 +128,9 @@ export function useStoricoView() {
     setPipelineModal(null);
   };
 
-  const handleFile = useCallback(async (file: File) => {
+  /** Legge il file e lo unisce allo storico. Restituisce true se ha caricato qualcosa. */
+  const handleFile = useCallback(async (file: File): Promise<boolean> => {
     setLoading(true);
-    setFileName(file.name);
     try {
       const buf = await file.arrayBuffer();
       const wb = XLSX.read(buf, { type: 'array', cellDates: true });
@@ -146,43 +150,57 @@ export function useStoricoView() {
         rows = XLSX.utils.sheet_to_json<string[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' }) as string[][];
       }
 
-      // Detect which years are present — dalle intestazioni (formato wide) o dalla colonna Anno (formato long)
-      const anniSet = new Set<string>();
-      const detectedCols = detectColumns(rows);
-      if (detectedCols.isLongFormat && detectedCols.colAnno >= 0) {
-        // Formato long: scansiona la colonna Anno su tutte le righe dati
-        for (const row of rows.slice(1)) {
-          const v = row[detectedCols.colAnno];
-          const y = typeof v === 'number' ? v : parseInt(String(v || ''));
-          if (y >= 2023 && y <= 2026) anniSet.add(String(y));
-        }
-      } else {
-        // Formato wide: anni codificati nelle intestazioni
-        for (const row of rows.slice(0, 3)) {
-          for (const cell of row) {
-            const s = String(cell || '');
-            ['2023','2024','2025','2026'].forEach(y => { if (s.includes(y)) anniSet.add(y); });
-          }
+      const letti = isPivotFormat(rows) ? parsePivotData(rows) : parseCSVData(rows);
+      if (letti.length === 0) {
+        showNotice('Nel file non ho trovato vendite da caricare: lo storico attuale resta com\'era.');
+        setLoading(false);
+        return false;
+      }
+
+      // Il nuovo file aggiorna gli anni che contiene; gli anni che non contiene restano dallo storico già caricato
+      let prima = useStoricoStore.getState().clientiDettagliati;
+      // Dispositivo senza storico locale: si parte da quello nel cloud, altrimenti gli anni vecchi andrebbero persi
+      if (prima.length === 0 && user) {
+        try {
+          const cloud = await loadStoricoFromFirestore();
+          if (cloud?.clientiDettagliati?.length) prima = cloud.clientiDettagliati;
+        } catch {
+          showNotice('Non riesco a leggere lo storico già salvato nel cloud: riprova quando sei online, così gli anni precedenti non vanno persi.');
+          setLoading(false);
+          return false;
         }
       }
-      setAnni([...anniSet].sort());
+      const merge = unisciStorico(prima, letti);
+      const anniFinali = anniConFatturato(merge.clienti).filter(y => annoValido(y)).map(String);
+      const parsedRecords = merge.clienti.map(toClienteRecord);
 
-      const parsedDettagliato = isPivotFormat(rows) ? parsePivotData(rows) : parseCSVData(rows);
-      setClientiDettagliati(parsedDettagliato);
-      const parsedRecords = parsedDettagliato.map(convertToClienteRecord);
+      setFileName(file.name);
+      setAnni(anniFinali);
+      setClientiDettagliati(merge.clienti);
       setClienti(parsedRecords);
+
+      if (prima.length > 0) {
+        const tenuti = merge.anniTenuti.length > 0 ? ` · tenuti dallo storico precedente: ${merge.anniTenuti.join(', ')}` : '';
+        const nuovi = merge.clientiNuovi > 0 ? ` · ${merge.clientiNuovi} clienti nuovi` : '';
+        showToast(`Storico aggiornato: anni dal file ${merge.anniNuovi.join(', ')}${tenuti}${nuovi}`, 'success');
+      }
 
       // Sync su Firestore per renderlo disponibile su tutti i dispositivi
       if (user && parsedRecords.length > 0) {
-        saveStoricoToFirestore(parsedRecords, [...anniSet].sort(), file.name, budget, parsedDettagliato)
+        const st = useStoricoStore.getState();
+        saveStoricoToFirestore(parsedRecords, anniFinali, file.name, st.budget, merge.clienti,
+          { annoAttivo: st.annoAttivo, anniChiusi: st.anniChiusi, budgetPerAnno: st.budgetPerAnno })
           .then(() => showToast('Storico sincronizzato sul cloud ✅', 'success'))
           .catch(() => showToast('Sync cloud fallita — dati salvati localmente', 'error'));
       }
+      setLoading(false);
+      return true;
     } catch (e) {
       showNotice('Errore nel leggere il file. Assicurati sia un file Excel o CSV valido.');
     }
     setLoading(false);
-  }, [user, budget, showToast]);
+    return false;
+  }, [user, showToast]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -195,17 +213,22 @@ export function useStoricoView() {
     if (file) handleFile(file);
   };
 
-  // Determina dinamicamente gli anni da confrontare in base ai dati reali
-  const anniConDatiKPI = ([2023, 2024, 2025, 2026] as const).filter(y =>
-    clienti.some(c => fatturatoAnno(c, y) > 0)
-  );
-  const annoCorr: number = anniConDatiKPI.length > 0 ? anniConDatiKPI[anniConDatiKPI.length - 1] : 2024;
-  const annoPrev: number = anniConDatiKPI.length > 1 ? anniConDatiKPI[anniConDatiKPI.length - 2] : annoCorr - 1;
+  // Anni da confrontare: l'anno di lavoro attivo (se ha già vendite) contro il precedente
+  const anniConDatiKPI = anniConFatturato(clienti);
+  const ultimoConDati = anniConDatiKPI.length > 0 ? anniConDatiKPI[anniConDatiKPI.length - 1] : annoAttivo - 1;
+  const annoCorr: number = anniConDatiKPI.includes(annoAttivo) ? annoAttivo : Math.min(ultimoConDati, annoAttivo);
+  const annoPrev: number = annoCorr - 1;
   const totCorr = clienti.reduce((s, c) => s + fatturatoAnno(c, annoCorr), 0);
   const totPrev = clienti.reduce((s, c) => s + fatturatoAnno(c, annoPrev), 0);
-  // Mantieni tot2024 per compatibilità con sezione Budget che lo usa
-  const tot2024 = clienti.reduce((s, c) => s + c.fatturato2024, 0);
-  const deltaYoY = totPrev > 0 ? ((totCorr - totPrev) / totPrev * 100) : 0;
+  // Anno di riferimento per il budget: l'anno prima di quello di lavoro
+  const annoRifBudget = annoAttivo - 1;
+  const totRifBudget = clienti.reduce((s, c) => s + fatturatoAnno(c, annoRifBudget), 0);
+  // Fatturato già fatto nell'anno di lavoro (per l'avanzamento del budget)
+  const totAnnoAttivo = clienti.reduce((s, c) => s + fatturatoAnno(c, annoAttivo), 0);
+  // Anno in corso: confronto con lo stesso periodo dell'anno prima, non con l'anno intero
+  const periodo = annoCorr >= new Date().getFullYear() ? stessoPeriodoAnnoPrima(clientiDettagliati, annoCorr) : null;
+  const totPrevConfronto = periodo ? periodo.totale : totPrev;
+  const deltaYoY = totPrevConfronto > 0 ? ((totCorr - totPrevConfronto) / totPrevConfronto * 100) : 0;
   const dormienti = clienti.filter(c => fatturatoAnno(c, annoPrev) > 0 && fatturatoAnno(c, annoCorr) === 0);
   const nuoviCorr = clienti.filter(c => fatturatoAnno(c, annoPrev) === 0 && fatturatoAnno(c, annoCorr) > 0);
 
@@ -214,7 +237,7 @@ export function useStoricoView() {
   const budgetMensileBase = budgetAnnuale / 12;
   const deals = clientiDettagliati.length > 0 ? generaDeal(clientiDettagliati) : [];
   const totalePipeline = deals.reduce((s, d) => s + d.valoreStimato, 0);
-  const gapBudget = Math.max(0, budgetAnnuale - tot2024);
+  const gapBudget = Math.max(0, budgetAnnuale - totAnnoAttivo);
 
   // Sort clienti
   const clientiSorted = [...clienti]
@@ -223,8 +246,8 @@ export function useStoricoView() {
     .sort((a, b) => {
       let va = 0, vb = 0;
       if (sortField === 'id') { va = a.clientId; vb = b.clientId; }
-      else if (sortField === 'f2023') { va = fatturatoAnno(a, annoPrev); vb = fatturatoAnno(b, annoPrev); }
-      else if (sortField === 'f2024') { va = fatturatoAnno(a, annoCorr); vb = fatturatoAnno(b, annoCorr); }
+      else if (sortField === 'prev') { va = fatturatoAnno(a, annoPrev); vb = fatturatoAnno(b, annoPrev); }
+      else if (sortField === 'corr') { va = fatturatoAnno(a, annoCorr); vb = fatturatoAnno(b, annoCorr); }
       else if (sortField === 'delta') {
         const aPrev = fatturatoAnno(a, annoPrev);
         const aCorr = fatturatoAnno(a, annoCorr);
@@ -249,23 +272,19 @@ export function useStoricoView() {
   // ── RIEPILOGO PER CLIENTE ──────────────────────────────────────────────────
   // Replica del foglio "Riepilogo per cliente": fatturato + quantità per anno,
   // totale e variazioni %. Calcolato dai dati dettagliati (stessa fonte del foglio).
+  // Ultimi 3 anni (fino all'anno di confronto), come il foglio originale 2024 · 2025 · 2026
+  const anniRiepilogo = [annoCorr - 2, annoCorr - 1, annoCorr];
   const riepilogoRows = clienti
     .map(c => {
       const d = clientiDettagliati.find(x => x.nome === c.nome);
-      const qtyYear = (y: number) =>
-        d ? d.prodotti.reduce((s, p) => s + p.ordini.filter(o => o.year === y).reduce((ss, o) => ss + (o.quantity || 0), 0), 0) : 0;
-      const f2024 = c.fatturato2024 || 0;
-      const f2025 = c.fatturato2025 || 0;
-      const f2026 = c.fatturato2026 || 0;
+      const f = anniRiepilogo.map(y => fattAnno(c, y));
+      const q = anniRiepilogo.map(y => quantitaAnno(d, y));
       return {
         nome: c.nome || `#${c.clientId}`,
-        f2024, f2025, f2026,
-        totale: f2024 + f2025 + f2026,
-        q2024: qtyYear(2024),
-        q2025: qtyYear(2025),
-        q2026: qtyYear(2026),
-        var2425: f2024 > 0 ? (f2025 - f2024) / f2024 : null,
-        var2526: f2025 > 0 ? (f2026 - f2025) / f2025 : null,
+        f, q,
+        totale: f.reduce((s, x) => s + x, 0),
+        var1: f[0] > 0 ? (f[1] - f[0]) / f[0] : null,
+        var2: f[1] > 0 ? (f[2] - f[1]) / f[1] : null,
       };
     })
     .filter(r => matchSearch(riepilogoSearch, [r.nome]))
@@ -273,11 +292,11 @@ export function useStoricoView() {
 
   const riepilogoTotali = riepilogoRows.reduce(
     (acc, r) => ({
-      f2024: acc.f2024 + r.f2024, f2025: acc.f2025 + r.f2025, f2026: acc.f2026 + r.f2026,
+      f: acc.f.map((x, i) => x + r.f[i]),
+      q: acc.q.map((x, i) => x + r.q[i]),
       totale: acc.totale + r.totale,
-      q2024: acc.q2024 + r.q2024, q2025: acc.q2025 + r.q2025, q2026: acc.q2026 + r.q2026,
     }),
-    { f2024: 0, f2025: 0, f2026: 0, totale: 0, q2024: 0, q2025: 0, q2026: 0 }
+    { f: [0, 0, 0], q: [0, 0, 0], totale: 0 }
   );
 
   const fmtPct = (v: number | null) =>
@@ -295,7 +314,7 @@ export function useStoricoView() {
       : <Minus size={12} className="text-muted" />
   );
 
-  return { clienti, clientiDettagliati, fileName, anni, budget, setClienti, setClientiDettagliati, setFileName, setAnni, setBudget, reset, contacts, addDeal, showToast, user, loading, setLoading, firestoreLoading, setFirestoreLoading, budgetMode, setBudgetMode, activeTab, setActiveTab, riepilogoSearch, setRiepilogoSearch, sortField, setSortField, sortDir, setSortDir, filterDormienti, setFilterDormienti, searchQuery, setSearchQuery, expandedClientId, setExpandedClientId, page, setPage, PAGE_SIZE, fileRef, handleReset, clientiSignals, pipelineModal, setPipelineModal, pmContactId, setPmContactId, pmValue, setPmValue, normName, findContactByName, openPipelineModal, confirmAddToPipeline, handleFile, onDrop, onFileChange, anniConDatiKPI, annoCorr, annoPrev, totCorr, totPrev, tot2024, deltaYoY, dormienti, nuoviCorr, budgetAnnuale, budgetMensileBase, deals, totalePipeline, gapBudget, clientiSorted, topClientiChart, riepilogoRows, riepilogoTotali, fmtPct, toggleSort, SortIcon };
+  return { clienti, clientiDettagliati, fileName, anni, budget, budgetPerAnno, annoAttivo, anniChiusi, setAnnoAttivo, annoRifBudget, totRifBudget, totAnnoAttivo, anniRiepilogo, setClienti, setClientiDettagliati, setFileName, setAnni, setBudget, reset, contacts, addDeal, showToast, user, loading, setLoading, firestoreLoading, setFirestoreLoading, budgetMode, setBudgetMode, activeTab, setActiveTab, riepilogoSearch, setRiepilogoSearch, sortField, setSortField, sortDir, setSortDir, filterDormienti, setFilterDormienti, searchQuery, setSearchQuery, expandedClientId, setExpandedClientId, page, setPage, PAGE_SIZE, fileRef, handleReset, clientiSignals, pipelineModal, setPipelineModal, pmContactId, setPmContactId, pmValue, setPmValue, normName, findContactByName, openPipelineModal, confirmAddToPipeline, handleFile, onDrop, onFileChange, anniConDatiKPI, annoCorr, annoPrev, totCorr, totPrev, deltaYoY, periodo, dormienti, nuoviCorr, budgetAnnuale, budgetMensileBase, deals, totalePipeline, gapBudget, clientiSorted, topClientiChart, riepilogoRows, riepilogoTotali, fmtPct, toggleSort, SortIcon };
 }
 
 export type StoricoViewModel = ReturnType<typeof useStoricoView>;

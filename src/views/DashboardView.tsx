@@ -27,6 +27,7 @@ import { NextActionModal } from '../components/deals/NextActionModal';
 import { OutcomeModal } from '../components/deals/OutcomeModal';
 import { ActionChoiceModal } from '../components/deals/ActionChoiceModal';
 import { selectVitality, selectProgression, selectWinRate, selectSilentContacts } from '../store/selectors';
+import { ChiusuraAnnoBanner } from '../components/anno/ChiusuraAnnoBanner';
 
 // ─── DealCalendar ─────────────────────────────────────────────────────────────
 
@@ -411,6 +412,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate, onNavigateToCo
         <h1>I clienti da seguire, <span className="cockpit-hero-accent">a colpo d’occhio.</span></h1>
         <p className="text-sm text-white/80 mt-4">{customerGroups.filter(g=>g.id!==UNASSIGNED_CUSTOMER).length} clienti con un prossimo passo · {urgentDeals.length} azioni della pipeline scadute</p>
       </section>
+      <ChiusuraAnnoBanner onNavigate={onNavigate} />
       <section className="syrio-dashboard-kpis grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Panoramica commerciale">
         {[
           { label: 'Clienti in portafoglio', value: activeContacts.toLocaleString('it-IT'), icon: Users },

@@ -14,6 +14,7 @@ import { recordSectionOpen } from './lib/usageCounter';
 import { SEED_SEQUENCES } from './data/prospectingSequences';
 import { ToastProvider } from './components/ui/ToastContext';
 import { UpdateBanner } from './components/UpdateBanner';
+import { StoricoAnniSync } from './components/anno/StoricoAnniSync';
 import { SelectionAI } from './components/ai/SelectionAI';
 import { QuickLogFAB } from './components/ai/QuickLogFAB';
 import { GuidedTour } from './components/GuidedTour';
@@ -246,6 +247,7 @@ function AppContent() {
         </div>
         <div style={accentStyle} className={currentView === 'map' ? 'cockpit-content cockpit-map p-2 md:p-3' : 'cockpit-content p-4 md:p-8 max-w-7xl mx-auto'}>
           {currentView !== 'map-full' && <SectionTabs currentView={currentView} role={role} onSelect={goTo} />}
+          <StoricoAnniSync />
           <Suspense fallback={<ViewLoader />}>{renderView()}</Suspense>
         </div>
       </main>

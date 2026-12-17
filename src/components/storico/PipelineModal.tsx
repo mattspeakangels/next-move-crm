@@ -2,6 +2,10 @@ import { DialogFrame } from '../ui/DialogFrame';
 import { Euro, Plus, X } from 'lucide-react';
 import { fmt, fmtEur } from '../../lib/storicoFormat';
 import type { StoricoViewModel } from './useStoricoView';
+import { anniConFatturato, fattAnno } from '../../lib/storicoYears';
+
+/** Fatturato dell'ultimo anno con vendite (per l'etichetta nell'elenco contatti). */
+const ultimoFatturato = (c: object) => { const a = anniConFatturato([c]); return a.length ? fattAnno(c, a[a.length - 1]) : 0; };
 
 export function PipelineModal({ v }: { v: StoricoViewModel }) {
   const { clienti, clientiDettagliati, contacts, pipelineModal, setPipelineModal, pmContactId, setPmContactId, pmValue, setPmValue, normName, confirmAddToPipeline } = v;
@@ -32,9 +36,8 @@ export function PipelineModal({ v }: { v: StoricoViewModel }) {
             : undefined;
           const rec = byId ?? byCrm;
           if (!rec) return null;
-          const yearsWithData = ([2023, 2024, 2025, 2026] as const).filter(y =>
-            (rec[`fatturato${y}` as keyof typeof rec] as number) > 0
-          );
+          const yearsWithData = anniConFatturato([rec]);
+          const annoInCorso = new Date().getFullYear();
           if (yearsWithData.length === 0) return null;
           return (
             <div className="mb-4 p-3 bg-canvas dark:bg-canvas/50 rounded-md border border-line dark:border-line">
@@ -42,9 +45,9 @@ export function PipelineModal({ v }: { v: StoricoViewModel }) {
               <div className="flex gap-4 flex-wrap">
                 {yearsWithData.map(y => (
                   <div key={y}>
-                    <p className="text-xs text-muted">{y}{y === 2026 ? ' YTD' : ''}</p>
+                    <p className="text-xs text-muted">{y}{y === annoInCorso ? ' YTD' : ''}</p>
                     <p className="text-sm font-semibold text-foreground dark:text-foreground">
-                      {fmtEur(rec[`fatturato${y}` as keyof typeof rec] as number)}
+                      {fmtEur(fattAnno(rec, y))}
                     </p>
                   </div>
                 ))}
@@ -91,13 +94,13 @@ export function PipelineModal({ v }: { v: StoricoViewModel }) {
                   {clienti.length > 0 && <option disabled>── Clienti ──</option>}
                   {clienti.map(c => {
                     const storicoC = clienti.length > 0 ? clientiDettagliati.find(s => normName(s.nome) === normName(c.company)) : undefined;
-                    const fattLabel = storicoC ? ` · storico €${fmt(storicoC.fatturato2024 || storicoC.fatturato2025 || storicoC.fatturato2023)}` : '';
+                    const fattLabel = storicoC ? ` · storico €${fmt(ultimoFatturato(storicoC))}` : '';
                     return <option key={c.id} value={c.id}>{c.company}{fattLabel}</option>;
                   })}
                   {prospect.length > 0 && <option disabled>── Prospect ──</option>}
                   {prospect.map(c => {
                     const storicoC = clientiDettagliati.find(s => normName(s.nome) === normName(c.company));
-                    const fattLabel = storicoC ? ` · storico €${fmt(storicoC.fatturato2024 || storicoC.fatturato2025 || storicoC.fatturato2023)}` : '';
+                    const fattLabel = storicoC ? ` · storico €${fmt(ultimoFatturato(storicoC))}` : '';
                     return <option key={c.id} value={c.id}>{c.company}{fattLabel}</option>;
                   })}
                 </>

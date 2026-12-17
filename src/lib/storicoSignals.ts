@@ -65,7 +65,8 @@ export function analyzeClientSignals(cliente: ClienteDettagliato, oggi: Date): C
   for (const prod of cliente.prodotti) {
     const anni = new Set(prod.ordini.map(o => o.year));
     const maxAnno = Math.max(...anni);
-    if (maxAnno < 2024) {
+    // Perso = nessun ordine negli ultimi due anni solari
+    if (maxAnno < oggi.getFullYear() - 2) {
       const ultimoOrd = prod.ordini.filter(o => o.year === maxAnno)[0];
       productsLost.push({
         itemId: prod.itemId,
@@ -76,10 +77,11 @@ export function analyzeClientSignals(cliente: ClienteDettagliato, oggi: Date): C
     }
   }
 
-  // Quantity Trend: confronta quantità 2024 vs 2023
-  const qty2023 = allOrdini.filter(o => o.year === 2023).reduce((s, o) => s + o.quantity, 0);
-  const qty2024 = allOrdini.filter(o => o.year === 2024).reduce((s, o) => s + o.quantity, 0);
-  const pctChange = qty2023 > 0 ? ((qty2024 - qty2023) / qty2023) * 100 : 0;
+  // Quantity Trend: confronta le quantità degli ultimi due anni solari completi
+  const annoA = oggi.getFullYear() - 2, annoB = oggi.getFullYear() - 1;
+  const qtyA = allOrdini.filter(o => o.year === annoA).reduce((s, o) => s + o.quantity, 0);
+  const qtyB = allOrdini.filter(o => o.year === annoB).reduce((s, o) => s + o.quantity, 0);
+  const pctChange = qtyA > 0 ? ((qtyB - qtyA) / qtyA) * 100 : 0;
 
   // Score calculation
   let score = 0;

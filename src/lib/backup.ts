@@ -12,7 +12,7 @@ const APP_STORE_KEYS = [
   'prospectingTracks', 'prospectEmailDrafts', 'prospectHistory', 'groups', 'strategicFocuses',
 ] as const;
 
-const STORICO_STORE_KEYS = ['clienti', 'clientiDettagliati', 'fileName', 'anni', 'budget'] as const;
+const STORICO_STORE_KEYS = ['clienti', 'clientiDettagliati', 'fileName', 'anni', 'budget', 'budgetPerAnno', 'annoAttivo', 'anniChiusi'] as const;
 
 export function createBackupPayload() {
   const appState = useStore.getState();

@@ -4,6 +4,7 @@ import { showNotice } from '../components/ui/Feedback';
 export type SheetRows = unknown[][];
 
 import type { ClienteRecord, ClienteDettagliato } from '../store/storicoStore';
+import { annoValido, MIN_ANNO_STORICO, nuovoCliente, ricalcolaTotali, haFatturato, toClienteRecord } from './storicoYears';
 
 // ─── PARSER ───────────────────────────────────────────────────────────────────
 
@@ -70,6 +71,8 @@ export function detectColumns(rows: SheetRows): {
   colClass: number;
   colProductModel: number;
   yearAmountCols: number[];
+  /** Anno di ciascuna colonna di yearAmountCols (dall'intestazione, o in ordine dal 2023). */
+  yearAmountYears: number[];
   colAmount: number;
   colQuantity: number;
   isLongFormat: boolean;
@@ -84,6 +87,7 @@ export function detectColumns(rows: SheetRows): {
     colClass: -1,
     colProductModel: -1,
     yearAmountCols: [] as number[],
+    yearAmountYears: [] as number[],
     colAmount: -1,
     colQuantity: -1,
     isLongFormat: false,
@@ -121,6 +125,18 @@ export function detectColumns(rows: SheetRows): {
   }
 
   result.isLongFormat = result.yearAmountCols.length === 0 && result.colAmount >= 0;
+
+  // Formato wide: l'anno di ogni colonna importo sta nelle intestazioni ("… 2027"); se manca, in ordine dal 2023
+  result.yearAmountCols.sort((a, b) => a - b);
+  result.yearAmountYears = result.yearAmountCols.map((c, i) => {
+    for (let r = 0; r < Math.min(3, rows.length); r++) {
+      for (const cc of [c, c + 1, c + 2]) {
+        const m = /\b(20\d{2})\b/.exec(String(rows[r]?.[cc] ?? ''));
+        if (m) return Number(m[1]);
+      }
+    }
+    return MIN_ANNO_STORICO + i;
+  });
   return result;
 }
 
@@ -220,24 +236,16 @@ export function parseCSVData(rows: SheetRows): ClienteDettagliato[] {
     }
 
     // Fallback: se la data è assente ma la colonna Anno ha un valore valido (es. righe 2026 senza Data fattura)
-    if (yearFromDate === 0 && annoRiga && annoRiga >= 2023 && annoRiga <= 2026) {
+    if (yearFromDate === 0 && annoRiga && annoValido(annoRiga)) {
       yearFromDate = annoRiga;
       normalizedDate = `01-01-${annoRiga}`;
     }
 
-    if (yearFromDate < 2023 || yearFromDate > 2026) continue;
+    if (!annoValido(yearFromDate)) continue;
 
     // Inizializza cliente
     if (!clientMap.has(customerName)) {
-      clientMap.set(customerName, {
-        clientId: clientMap.size + 1,
-        nome: customerName,
-        prodotti: [],
-        fatturato2023: 0, margine2023: 0,
-        fatturato2024: 0, margine2024: 0,
-        fatturato2025: 0, margine2025: 0,
-        fatturato2026: 0, margine2026: 0,
-      });
+      clientMap.set(customerName, nuovoCliente(clientMap.size + 1, customerName));
     }
 
     const cliente = clientMap.get(customerName)!;
@@ -262,12 +270,9 @@ export function parseCSVData(rows: SheetRows): ClienteDettagliato[] {
       quantity = rawQty !== undefined ? (typeof rawQty === 'number' ? rawQty : parseAmount(rawQty)) : 0;
     } else {
       // Wide format: colonne per anno
-      let colAmountIdx = 0;
-      if (yearFromDate === 2023) colAmountIdx = cols.yearAmountCols[0] || 0;
-      else if (yearFromDate === 2024) colAmountIdx = cols.yearAmountCols[1] || 0;
-      else if (yearFromDate === 2025) colAmountIdx = cols.yearAmountCols[2] || 0;
-      else if (yearFromDate === 2026) colAmountIdx = cols.yearAmountCols[3] || 0;
-      if (colAmountIdx === 0) continue;
+      const idx = cols.yearAmountYears.indexOf(yearFromDate);
+      const colAmountIdx = idx >= 0 ? cols.yearAmountCols[idx] : 0;
+      if (!colAmountIdx) continue;
       amount = parseAmount(row[colAmountIdx]);
       margin = parseMargin(row[colAmountIdx + 1]);
       quantity = parseAmount(row[colAmountIdx + 2]);
@@ -282,20 +287,11 @@ export function parseCSVData(rows: SheetRows): ClienteDettagliato[] {
         productModel: productModelRiga || undefined,
       });
 
-      // Aggrega per anno
-      const key = `fatturato${yearFromDate}` as keyof ClienteDettagliato;
-      const marginKey = `margine${yearFromDate}` as keyof ClienteDettagliato;
-      const oldTotal = (cliente[key] as number) || 0;
-      const oldMargin = (cliente[marginKey] as number) || 0;
-      const newTotal = oldTotal + amount;
-      (cliente[key] as number) = newTotal;
-      (cliente[marginKey] as number) = oldTotal > 0 ? (oldMargin * oldTotal + margin * amount) / newTotal : margin;
     }
   }
 
-  const result = Array.from(clientMap.values()).filter(
-    c => c.fatturato2023 > 0 || c.fatturato2024 > 0 || c.fatturato2025 > 0 || c.fatturato2026 > 0
-  );
+  // Totali e margini per anno calcolati dagli ordini
+  const result = Array.from(clientMap.values()).map(ricalcolaTotali).filter(haFatturato);
 
   console.log('✅ Parsed clients (dettagliato):', result.length);
   if (result.length > 0) {
@@ -313,25 +309,5 @@ export function parseCSVData(rows: SheetRows): ClienteDettagliato[] {
  * Converte ClienteDettagliato (con ordini granulari) a ClienteRecord (aggregato per compatibility con store).
  */
 export function convertToClienteRecord(dettagliato: ClienteDettagliato): ClienteRecord {
-  return {
-    clientId: dettagliato.clientId,
-    nome: dettagliato.nome,
-    fatturato2023: dettagliato.fatturato2023,
-    margine2023: dettagliato.margine2023,
-    fatturato2024: dettagliato.fatturato2024,
-    margine2024: dettagliato.margine2024,
-    fatturato2025: dettagliato.fatturato2025,
-    margine2025: dettagliato.margine2025,
-    fatturato2026: dettagliato.fatturato2026,
-    margine2026: dettagliato.margine2026,
-    prodotti: dettagliato.prodotti.map(p => ({
-      itemId: p.itemId,
-      nome: p.nome,
-      fatturato2023: p.ordini.filter(o => o.year === 2023).reduce((s, o) => s + o.amount, 0),
-      fatturato2024: p.ordini.filter(o => o.year === 2024).reduce((s, o) => s + o.amount, 0),
-      fatturato2025: p.ordini.filter(o => o.year === 2025).reduce((s, o) => s + o.amount, 0),
-      fatturato2026: p.ordini.filter(o => o.year === 2026).reduce((s, o) => s + o.amount, 0),
-    })),
-  };
+  return toClienteRecord(dettagliato);
 }
-

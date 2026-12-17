@@ -1,5 +1,6 @@
 import type { ClienteDettagliato } from '../store/storicoStore';
 import { parseAmount, type SheetRows } from './storicoParse';
+import { annoValido, nuovoCliente, ricalcolaTotali, haFatturato } from './storicoYears';
 
 // Lettura del formato pivot dello Storico (export tabella pivot con anni e mesi in colonna).
 // ─── PIVOT FORMAT PARSER ──────────────────────────────────────────────────────
@@ -42,7 +43,7 @@ export function parsePivotData(rows: SheetRows): ClienteDettagliato[] {
     const dNum = typeof dRaw === 'number' ? dRaw : parseInt(String(dRaw || ''), 10);
     if (!isNaN(dNum) && dNum >= 1 && dNum <= 31) curDay = dNum;
     const leaf = String(r4[c] || '').toLowerCase().trim();
-    if (leaf === 'somma di invoice amount' && curYear >= 2023 && curMonth >= 1 && curDay >= 1) {
+    if (leaf === 'somma di invoice amount' && annoValido(curYear) && curMonth >= 1 && curDay >= 1) {
       leafCols.push({ colAmt: c, colQty: c + 1, year: curYear, month: curMonth, day: curDay });
     }
   }
@@ -65,15 +66,7 @@ export function parsePivotData(rows: SheetRows): ClienteDettagliato[] {
     if (!isProductCode) {
       // Nuova riga cliente
       if (!clientMap.has(cleanLabel)) {
-        clientMap.set(cleanLabel, {
-          clientId: clientMap.size + 1,
-          nome: cleanLabel,
-          prodotti: [],
-          fatturato2023: 0, margine2023: 0,
-          fatturato2024: 0, margine2024: 0,
-          fatturato2025: 0, margine2025: 0,
-          fatturato2026: 0, margine2026: 0,
-        });
+        clientMap.set(cleanLabel, nuovoCliente(clientMap.size + 1, cleanLabel));
       }
       currentCliente = clientMap.get(cleanLabel)!;
     } else {
@@ -97,13 +90,9 @@ export function parsePivotData(rows: SheetRows): ClienteDettagliato[] {
         const mm = String(ci.month).padStart(2, '0');
         const date = `${dd}-${mm}-${ci.year}`;
         prodotto.ordini.push({ date, year: ci.year, amount, margin: 0, quantity });
-        const key = `fatturato${ci.year}` as keyof ClienteDettagliato;
-        (currentCliente[key] as number) = ((currentCliente[key] as number) || 0) + amount;
       }
     }
   }
 
-  return Array.from(clientMap.values()).filter(
-    c => c.fatturato2023 > 0 || c.fatturato2024 > 0 || c.fatturato2025 > 0 || c.fatturato2026 > 0
-  );
+  return Array.from(clientMap.values()).map(ricalcolaTotali).filter(haFatturato);
 }

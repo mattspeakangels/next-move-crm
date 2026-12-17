@@ -1,20 +1,23 @@
 import { Target, Euro } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
 import { MESI } from '../../utils/pipelineSuggestions';
-import { fmtEur } from '../../lib/storicoFormat';
+import { fmtEur, fatturatoAnno } from '../../lib/storicoFormat';
 import type { StoricoViewModel } from './useStoricoView';
 
 export function BudgetTab({ v }: { v: StoricoViewModel }) {
-  const { budget, setBudget, budgetMode, setBudgetMode, annoCorr, annoPrev, totCorr, totPrev, tot2024, budgetMensileBase } = v;
+  const { budget, setBudget, budgetMode, setBudgetMode, budgetMensileBase, annoAttivo, annoRifBudget, totRifBudget, totAnnoAttivo, clienti } = v;
+  const tot = (y: number) => clienti.reduce((s, c) => s + fatturatoAnno(c, y), 0);
+  const avanzamento = budget.annuale > 0 ? totAnnoAttivo / budget.annuale * 100 : 0;
   return (
     <div className="space-y-6">
       {/* Budget input */}
       <div className="bg-surface dark:bg-surface rounded-panel p-6 border border-line dark:border-line">
-        <h3 className="font-semibold text-foreground dark:text-foreground text-sm   mb-5">🎯 Imposta Budget Annuale</h3>
+        <h3 className="font-semibold text-foreground dark:text-foreground text-sm   mb-1">🎯 Budget {annoAttivo}</h3>
+        <p className="text-xs text-muted mb-5">Ogni anno ha il suo budget: quelli degli anni passati restano salvati. Se non lo conosci ancora, inseriscilo quando arriva.</p>
 
         <div className="flex gap-4 items-end flex-wrap">
           <div className="flex-1 min-w-[200px]">
-            <label className="block text-xs font-bold text-secondary uppercase tracking-normal mb-2">Budget Annuale (€)</label>
+            <label className="block text-xs font-bold text-secondary uppercase tracking-normal mb-2">Budget {annoAttivo} (€)</label>
             <div className="relative">
               <Euro size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
               <input
@@ -44,22 +47,26 @@ export function BudgetTab({ v }: { v: StoricoViewModel }) {
 
         {budget.annuale > 0 && (
           <div className="mt-4 p-4 bg-accent-soft dark:bg-accent-soft/20 rounded-md">
-            <div className="grid grid-cols-3 gap-4 text-center">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
               <div>
                 <div className="text-xs text-secondary uppercase tracking-wider mb-1">Mensile Base</div>
                 <div className="font-semibold text-accent">{fmtEur(budgetMensileBase)}</div>
               </div>
               <div>
-                <div className="text-xs text-secondary uppercase tracking-wider mb-1">vs 2024</div>
-                <div className={`font-black ${budget.annuale > tot2024 ? 'text-warning' : 'text-success'}`}>
-                  {budget.annuale > tot2024 ? '+' : ''}{fmtEur(budget.annuale - tot2024)}
+                <div className="text-xs text-secondary uppercase tracking-wider mb-1">vs {annoRifBudget}</div>
+                <div className={`font-black ${budget.annuale > totRifBudget ? 'text-warning' : 'text-success'}`}>
+                  {budget.annuale > totRifBudget ? '+' : ''}{fmtEur(budget.annuale - totRifBudget)}
                 </div>
               </div>
               <div>
                 <div className="text-xs text-secondary uppercase tracking-wider mb-1">Crescita %</div>
                 <div className="font-semibold text-foreground dark:text-muted">
-                  {tot2024 > 0 ? `${((budget.annuale - tot2024) / tot2024 * 100).toFixed(1)}%` : '—'}
+                  {totRifBudget > 0 ? `${((budget.annuale - totRifBudget) / totRifBudget * 100).toFixed(1)}%` : '—'}
                 </div>
+              </div>
+              <div>
+                <div className="text-xs text-secondary uppercase tracking-wider mb-1">Fatto {annoAttivo}</div>
+                <div className="font-semibold text-foreground dark:text-muted">{fmtEur(totAnnoAttivo)} · {avanzamento.toFixed(0)}%</div>
               </div>
             </div>
           </div>
@@ -103,9 +110,9 @@ export function BudgetTab({ v }: { v: StoricoViewModel }) {
           <h3 className="font-semibold text-foreground dark:text-foreground text-sm   mb-4">📊 Storico vs Budget</h3>
           <ResponsiveContainer width="100%" height={200}>
             <BarChart data={[
-              { anno: String(annoPrev), fatturato: Math.round(totPrev), budget: 0 },
-              { anno: String(annoCorr), fatturato: Math.round(totCorr), budget: 0 },
-              { anno: `${annoCorr + 1} (prev)`, fatturato: 0, budget: Math.round(budget.annuale) },
+              { anno: String(annoRifBudget - 1), fatturato: Math.round(tot(annoRifBudget - 1)), budget: 0 },
+              { anno: String(annoRifBudget), fatturato: Math.round(totRifBudget), budget: 0 },
+              { anno: String(annoAttivo), fatturato: Math.round(totAnnoAttivo), budget: Math.round(budget.annuale) },
             ]}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--syrio-line))" />
               <XAxis dataKey="anno" tick={{ fontSize: 11 }} />
@@ -122,7 +129,8 @@ export function BudgetTab({ v }: { v: StoricoViewModel }) {
       {budget.annuale === 0 && (
         <div className="text-center py-12 text-muted">
           <Target size={40} className="mx-auto mb-3 opacity-30" />
-          <p className="font-bold">Inserisci il budget annuale per vedere le analisi</p>
+          <p className="font-bold">Inserisci il budget {annoAttivo} per vedere le analisi</p>
+          <p className="text-xs mt-1">Non lo conosci ancora? Nessun problema: puoi tornare qui quando arriva.</p>
         </div>
       )}
     </div>

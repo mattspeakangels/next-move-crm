@@ -3,10 +3,11 @@ import type { DealSuggerito } from '../../utils/pipelineSuggestions';
 import { getSeasonalBase } from '../../utils/pipelineSuggestions';
 import { fmtEur } from '../../lib/storicoFormat';
 import { DealCard } from './StoricoCards';
+import { fattAnno } from '../../lib/storicoYears';
 import type { StoricoViewModel } from './useStoricoView';
 
 export function PipelineTab({ v }: { v: StoricoViewModel }) {
-  const { clientiDettagliati, setActiveTab, clientiSignals, setPipelineModal, openPipelineModal, tot2024, budgetAnnuale, deals, totalePipeline, gapBudget } = v;
+  const { clientiDettagliati, setActiveTab, clientiSignals, setPipelineModal, openPipelineModal, totAnnoAttivo, annoAttivo, annoCorr, budgetAnnuale, deals, totalePipeline, gapBudget } = v;
   return (
     <div className="space-y-6">
       {/* Alert gap */}
@@ -21,7 +22,7 @@ export function PipelineTab({ v }: { v: StoricoViewModel }) {
               <div className="text-xs text-secondary mt-0.5">
                 {gapBudget > 0
                   ? `Il sistema ha identificato ${deals.length} deal con potenziale totale di ${fmtEur(totalePipeline)}`
-                  : `Fatturato 2024 ${fmtEur(tot2024)} supera il target`
+                  : `Fatturato ${annoAttivo} ${fmtEur(totAnnoAttivo)} supera il target`
                 }
               </div>
             </div>
@@ -128,7 +129,7 @@ export function PipelineTab({ v }: { v: StoricoViewModel }) {
                     <button
                       onClick={() => {
                         const clienteData = clientiDettagliati.find(c => c.clientId === signal.clientId);
-                        const estimatedValue = Math.round(signal.frequency.mediaGiorni > 0 ? (clienteData?.fatturato2024 || 0) / (365 / signal.frequency.mediaGiorni) : (clienteData?.fatturato2024 || 0) * 0.25);
+                        const estimatedValue = Math.round(signal.frequency.mediaGiorni > 0 ? fattAnno(clienteData ?? {}, annoCorr) / (365 / signal.frequency.mediaGiorni) : fattAnno(clienteData ?? {}, annoCorr) * 0.25);
                         const seasonal = clienteData ? getSeasonalBase(clienteData) : null;
                         const newDeal: DealSuggerito = {
                           clientId: signal.clientId,

@@ -1,6 +1,6 @@
 import { SearchDropdown } from '../components/ui/SearchDropdown';
 import { matchSearch, sortByRelevance } from '../utils/search';
-import { Upload, TrendingUp, Target, Zap, AlertTriangle, Euro, BarChart3, Star, RefreshCw } from 'lucide-react';
+import { Upload, Trash2, TrendingUp, Target, Zap, AlertTriangle, Euro, BarChart3, Star, RefreshCw } from 'lucide-react';
 import { fmtEur, fatturatoAnno } from '../lib/storicoFormat';
 import { KPICard } from '../components/storico/StoricoCards';
 import { useStoricoView } from '../components/storico/useStoricoView';
@@ -9,10 +9,11 @@ import { RiepilogoTab } from '../components/storico/RiepilogoTab';
 import { BudgetTab } from '../components/storico/BudgetTab';
 import { PipelineTab } from '../components/storico/PipelineTab';
 import { PipelineModal } from '../components/storico/PipelineModal';
+import { AnnoLavoroBar } from '../components/anno/AnnoLavoroBar';
 
 export function StoricoView() {
   const v = useStoricoView();
-  const { clienti, fileName, anni, loading, firestoreLoading, activeTab, setActiveTab, searchQuery, setSearchQuery, setPage, fileRef, handleReset, pipelineModal, onDrop, onFileChange, annoCorr, annoPrev, totCorr, totPrev, deltaYoY, dormienti, nuoviCorr } = v;
+  const { clienti, fileName, anni, loading, firestoreLoading, activeTab, setActiveTab, searchQuery, setSearchQuery, setPage, fileRef, handleReset, pipelineModal, onDrop, onFileChange, handleFile, annoCorr, annoPrev, totCorr, totPrev, deltaYoY, periodo, dormienti, nuoviCorr } = v;
 
   // ── EMPTY STATE ────────────────────────────────────────────────────────────
   if (clienti.length === 0) {
@@ -22,6 +23,8 @@ export function StoricoView() {
           <h1 className="text-2xl  text-foreground dark:text-foreground tracking-tight">Storico Vendite & Pipeline</h1>
           <p className="text-muted text-sm mt-1">Carica il file Excel dello storico per generare la pipeline intelligente</p>
         </div>
+
+        <AnnoLavoroBar onCaricaFile={handleFile} />
 
         <div
           onDrop={onDrop}
@@ -42,8 +45,7 @@ export function StoricoView() {
           </p>
           <div className="flex flex-wrap justify-center gap-2 text-xs text-muted">
             <span className="bg-raised dark:bg-raised px-3 py-1 rounded-full">Formato standard ✓</span>
-            <span className="bg-raised dark:bg-raised px-3 py-1 rounded-full">Anno 2024 ✓</span>
-            <span className="bg-raised dark:bg-raised px-3 py-1 rounded-full">Anno 2025 ✓</span>
+            <span className="bg-raised dark:bg-raised px-3 py-1 rounded-full">Tutti gli anni dal 2023 ✓</span>
             <span className="bg-raised dark:bg-raised px-3 py-1 rounded-full">Pivot Excel ✓</span>
           </div>
         </div>
@@ -77,14 +79,27 @@ export function StoricoView() {
           </p>
         </div>
         <div className="flex gap-2">
+          <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.numbers" className="hidden" onChange={e => { onFileChange(e); e.target.value = ''; }} />
+          <button
+            onClick={() => fileRef.current?.click()}
+            disabled={loading}
+            title="Aggiorna gli anni contenuti nel file e tiene gli altri"
+            className="flex items-center gap-2 px-4 py-2 text-sm font-bold text-secondary bg-raised dark:bg-raised rounded-md hover:bg-raised transition-colors disabled:opacity-60"
+          >
+            {loading ? <RefreshCw size={15} className="animate-spin" /> : <Upload size={15} />} Carica nuovo file
+          </button>
           <button
             onClick={handleReset}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-bold text-secondary bg-raised dark:bg-raised rounded-md hover:bg-raised transition-colors"
+            title="Svuota lo storico caricato"
+            aria-label="Svuota lo storico caricato"
+            className="flex items-center px-3 py-2 text-sm text-muted bg-raised dark:bg-raised rounded-md hover:text-danger transition-colors"
           >
-            <Upload size={15} /> Cambia file
+            <Trash2 size={15} />
           </button>
         </div>
       </div>
+
+      <AnnoLavoroBar onCaricaFile={handleFile} />
 
       {/* Barra di ricerca */}
       <SearchDropdown
@@ -107,7 +122,7 @@ export function StoricoView() {
       {/* KPI Row */}
       <div className="cockpit-history-summary grid grid-cols-2 lg:grid-cols-4 gap-4">
         <KPICard label={`Fatturato ${annoPrev}`} value={fmtEur(totPrev)} sub={`${clienti.filter(c => fatturatoAnno(c, annoPrev) > 0).length} clienti attivi`} color="bg-action" icon={Euro} />
-        <KPICard label={`Fatturato ${annoCorr}`} value={fmtEur(totCorr)} sub={`${deltaYoY > 0 ? '+' : ''}${deltaYoY.toFixed(1)}% vs ${annoPrev}`} color={deltaYoY >= 0 ? 'bg-success' : 'bg-danger'} icon={TrendingUp} />
+        <KPICard label={`Fatturato ${annoCorr}`} value={fmtEur(totCorr)} sub={`${deltaYoY > 0 ? '+' : ''}${deltaYoY.toFixed(1)}% vs ${periodo ? `${annoPrev} allo stesso giorno (${periodo.finoAl})` : annoPrev}`} color={deltaYoY >= 0 ? 'bg-success' : 'bg-danger'} icon={TrendingUp} />
         <KPICard label="Clienti Dormienti" value={String(dormienti.length)} sub={`attivi ${annoPrev}, assenti ${annoCorr}`} color="bg-warning" icon={AlertTriangle} />
         <KPICard label={`Nuovi ${annoCorr}`} value={String(nuoviCorr.length)} sub={`non presenti in ${annoPrev}`} color="bg-action" icon={Star} />
       </div>
