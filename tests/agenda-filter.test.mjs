@@ -29,7 +29,11 @@ test('attivando una categoria compaiono i suoi tipi', () => {
 test('ogni tipo di attività appartiene a una sola categoria', () => {
   const tipi = AGENDA_CATEGORIES.flatMap(c => c.types);
   assert.equal(new Set(tipi).size, tipi.length);
-  assert.equal(tipi.length, 15);
+  assert.equal(tipi.length, 16);
+});
+
+test('le ferie si vedono in Agenda già con i filtri di base', () => {
+  assert.equal(isShownInAgenda({ type: 'ferie', outcome: 'da-fare' }, DEFAULT_AGENDA_CATEGORIES), true);
 });
 
 test('senza localStorage si parte dai soli appuntamenti', () => {

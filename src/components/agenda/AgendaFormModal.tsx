@@ -80,7 +80,7 @@ export function AgendaFormModal({ v }: { v: AgendaCalendarModel }) {
                 <label className="text-xs font-semibold text-muted uppercase mb-1 block">Tipo</label>
                 <div className="flex gap-2 flex-wrap">
                   {(Object.keys(TYPE_LABELS) as ActivityType[]).map(t => (
-                    <button key={t} type="button" onClick={() => setFormData({ ...formData, type: t, contactIds: MULTI_CONTACT_TYPES.includes(t) ? formData.contactIds : formData.contactIds.slice(0, 1) })} className={`px-4 py-2 rounded-full text-xs font-bold transition-all ${formData.type === t ? 'bg-action text-action-foreground' : 'bg-raised dark:bg-raised text-secondary dark:text-muted'}`}>{TYPE_LABELS[t]}</button>
+                    <button key={t} type="button" onClick={() => setFormData({ ...formData, type: t, contactIds: MULTI_CONTACT_TYPES.includes(t) ? formData.contactIds : formData.contactIds.slice(0, 1), ...(t === 'ferie' ? { allDay: true, time: WORK_DAY_START, endTime: WORK_DAY_END } : {}) })} className={`px-4 py-2 rounded-full text-xs font-bold transition-all ${formData.type === t ? 'bg-action text-action-foreground' : 'bg-raised dark:bg-raised text-secondary dark:text-muted'}`}>{TYPE_LABELS[t]}</button>
                   ))}
                 </div>
               </div>

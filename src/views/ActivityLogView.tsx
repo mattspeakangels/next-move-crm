@@ -5,6 +5,7 @@ import {
   Phone, MapPin, Mail, FileText, Target, Plus, X, Pencil,
   ChevronDown, ChevronUp, TrendingUp, Activity, ChevronLeft, ChevronRight,
   Video, MonitorPlay, Wrench, GraduationCap, Laptop, Building2, Store, Car,
+  Sun,
 } from 'lucide-react';
 import { ActivityType, Activity as ActivityRecord, Contact } from '../types';
 import { useToast } from '../components/ui/ToastContext';
@@ -81,6 +82,7 @@ const ACTIVITY_ICON: Record<ActivityType, React.ReactNode> = {
   'giornata-banco': <Store size={14} />,
   'mini-fiera':  <MapPin size={14} />,
   'manutenzione-auto': <Car size={14} />,
+  ferie: <Sun size={14} />,
 };
 
 const ACTIVITY_COLOR: Record<ActivityType, string> = {
@@ -99,6 +101,7 @@ const ACTIVITY_COLOR: Record<ActivityType, string> = {
   'giornata-banco': "bg-warning-soft dark:bg-warning-soft text-warning",
   'mini-fiera':  "bg-accent-soft dark:bg-accent-soft/40 text-accent",
   'manutenzione-auto': "bg-raised dark:bg-raised/40 text-secondary",
+  ferie: "bg-success-soft dark:bg-success-soft text-success",
 };
 
 const STAGE_LABEL: Record<string, string> = {
@@ -129,12 +132,12 @@ const QuickAdd: React.FC<QuickAddProps> = ({ contacts, onSave, onClose }) => {
   const [type, setType] = useState<ActivityType>('visita');
   const [notes, setNotes] = useState('');
 
-  const TYPES: ActivityType[] = ['visita', 'chiamata', 'email', 'nota', 'demo', 'call-remota', 'sopralluogo', 'formazione', 'smart-working', 'ufficio', 'giornata-banco', 'mini-fiera', 'manutenzione-auto'];
+  const TYPES: ActivityType[] = ['visita', 'chiamata', 'email', 'nota', 'demo', 'call-remota', 'sopralluogo', 'formazione', 'smart-working', 'ufficio', 'giornata-banco', 'mini-fiera', 'manutenzione-auto', 'ferie'];
   const TYPE_LABELS: Record<ActivityType, string> = {
     visita: 'Visita', 'visita-freddo': 'Visita a freddo', chiamata: 'Chiamata', email: 'Email', nota: 'Nota',
     demo: 'Demo', 'call-remota': 'Call Rem.', sopralluogo: 'Sopralluogo', formazione: 'Formazione',
     'smart-working': 'Smart Working', ufficio: 'Ufficio', fiera: 'Fiera',
-    'giornata-banco': 'Giornata al banco', 'mini-fiera': 'Mini fiera dal cliente', 'manutenzione-auto': 'Manutenzione auto',
+    'giornata-banco': 'Giornata al banco', 'mini-fiera': 'Mini fiera dal cliente', 'manutenzione-auto': 'Manutenzione auto', ferie: 'Ferie',
   };
 
   return (
@@ -198,12 +201,12 @@ interface EditActivityModalProps {
   onSave: (updates: Partial<ActivityRecord>) => void;
 }
 
-const EDIT_TYPES: ActivityType[] = ['visita', 'chiamata', 'email', 'nota', 'demo', 'call-remota', 'sopralluogo', 'formazione', 'smart-working', 'ufficio', 'giornata-banco', 'mini-fiera', 'manutenzione-auto'];
+const EDIT_TYPES: ActivityType[] = ['visita', 'chiamata', 'email', 'nota', 'demo', 'call-remota', 'sopralluogo', 'formazione', 'smart-working', 'ufficio', 'giornata-banco', 'mini-fiera', 'manutenzione-auto', 'ferie'];
 const EDIT_TYPE_LABELS: Record<ActivityType, string> = {
   visita: 'Visita', 'visita-freddo': 'Visita a freddo', chiamata: 'Chiamata', email: 'Email', nota: 'Nota',
   demo: 'Demo', 'call-remota': 'Call Rem.', sopralluogo: 'Sopralluogo', formazione: 'Formazione',
   'smart-working': 'Smart Working', ufficio: 'Ufficio', fiera: 'Fiera',
-    'giornata-banco': 'Giornata al banco', 'mini-fiera': 'Mini fiera dal cliente', 'manutenzione-auto': 'Manutenzione auto',
+    'giornata-banco': 'Giornata al banco', 'mini-fiera': 'Mini fiera dal cliente', 'manutenzione-auto': 'Manutenzione auto', ferie: 'Ferie',
 };
 
 const toLocalDateTimeInput = (ts: number): string => {

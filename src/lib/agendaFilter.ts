@@ -8,7 +8,7 @@ export const AGENDA_CATEGORIES: { id: AgendaCategory; label: string; types: Acti
   {
     id: 'appuntamenti',
     label: 'Appuntamenti',
-    types: ['visita', 'visita-freddo', 'sopralluogo', 'demo', 'call-remota', 'formazione', 'fiera', 'giornata-banco', 'mini-fiera'],
+    types: ['visita', 'visita-freddo', 'sopralluogo', 'demo', 'call-remota', 'formazione', 'fiera', 'giornata-banco', 'mini-fiera', 'ferie'],
   },
   { id: 'contatti', label: 'Chiamate ed email', types: ['chiamata', 'email'] },
   { id: 'note', label: 'Note', types: ['nota'] },

@@ -9,7 +9,7 @@ export const VISITE: ActivityType[] = ['visita', 'visita-freddo', 'sopralluogo',
 export const EVENTI: ActivityType[] = ['fiera', 'mini-fiera', 'giornata-banco'];
 const CHIAMATE: ActivityType[] = ['chiamata', 'call-remota'];
 /** Attività che non sono lavoro con i clienti: escluse dal conteggio. */
-const INTERNE: ActivityType[] = ['smart-working', 'ufficio', 'manutenzione-auto', 'nota'];
+const INTERNE: ActivityType[] = ['smart-working', 'ufficio', 'manutenzione-auto', 'nota', 'ferie'];
 
 export const MESI_IT = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 

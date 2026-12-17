@@ -54,16 +54,17 @@ export const TYPE_LABELS: Record<ActivityType, string> = {
   'giornata-banco': 'Giornata al banco',
   'mini-fiera': 'Mini fiera dal cliente',
   'manutenzione-auto': 'Manutenzione auto',
+  ferie: 'Ferie',
 };
 
 // Categorie che non richiedono un'azienda/contatto per essere salvate
-export const NO_CONTACT_TYPES: ActivityType[] = ['smart-working', 'ufficio', 'fiera', 'manutenzione-auto'];
+export const NO_CONTACT_TYPES: ActivityType[] = ['smart-working', 'ufficio', 'fiera', 'manutenzione-auto', 'ferie'];
 
 // Categorie che possono coinvolgere più clienti nello stesso appuntamento
 export const MULTI_CONTACT_TYPES: ActivityType[] = ['formazione'];
 
 // Categorie che possono estendersi su più giorni consecutivi (mostra il campo "Fino al")
-export const MULTI_DAY_TYPES: ActivityType[] = ['fiera'];
+export const MULTI_DAY_TYPES: ActivityType[] = ['fiera', 'ferie'];
 // Tipologie "visita in loco": l'orario deve sempre restare nella fascia 08:00-18:00
 export const VISIT_TYPES: ActivityType[] = ['visita', 'visita-freddo', 'sopralluogo', 'demo'];
 
@@ -83,6 +84,7 @@ export const TYPE_COLORS: Record<ActivityType, string> = {
   'giornata-banco': 'bg-warning text-status-foreground',
   'mini-fiera': 'bg-action text-action-foreground',
   'manutenzione-auto': 'bg-raised',
+  ferie: 'bg-success text-status-foreground',
 };
 
 export const TYPE_BG: Record<ActivityType, string> = {
@@ -101,6 +103,7 @@ export const TYPE_BG: Record<ActivityType, string> = {
   'giornata-banco': 'bg-warning-soft dark:bg-warning-soft text-warning dark:text-warning',
   'mini-fiera': 'bg-accent-soft dark:bg-accent-soft/30 text-accent dark:text-accent',
   'manutenzione-auto': 'bg-raised dark:bg-raised/40 text-foreground dark:text-muted',
+  ferie: 'bg-success-soft dark:bg-success-soft text-success dark:text-success',
 };
 
 export const DAYS_IT = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
